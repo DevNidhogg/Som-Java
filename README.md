@@ -8,6 +8,10 @@ Som validates HTTPS video URLs, invokes yt-dlp to retrieve the best available au
 
 A high MP3 bitrate does not restore information already lost in the source or guarantee removal of audible defects. The original-stream mode avoids an additional lossy encoding step.
 
+## Audio source selection and optional filtering
+
+Version 3 adds a gentle spectral noise reduction option before MP3 encoding and an option to prefer an AAC/M4A audio stream when available. If no suitable AAC stream is available, the application falls back to its standard stereo source selection. The unfiltered MP3 mode remains available for comparison. Filtering can attenuate cymbals, reverberation and quiet musical details; it cannot guarantee removal of metallic artifacts or restore lost information. Original audio mode avoids transcoding.
+
 ## Architecture
 
 | Component | Responsibility |

@@ -19,3 +19,11 @@ ser recusados. Use um link de vídeo individual, inclusive de YouTube Music.
 Código Java incluído em src/Som.java. Para recompilar com o JDK 21:
 javac -encoding UTF-8 -d build src/Som.java
 jar --create --file Som.jar --main-class Som -C build .
+
+Versão 3
+MP3 · reduzir chiado leve aplica redução espectral suave antes de codificar.
+O filtro pode suavizar pratos, reverberação e outros detalhes baixos.
+Compare com MP3 · sem filtro usando a mesma seleção de faixa.
+Se o ruído continuar, experimente preferir AAC/M4A. O YouTube pode oferecer
+mais de uma codificação para o vídeo. Se não houver AAC adequado, o programa
+usa a seleção estéreo padrão.

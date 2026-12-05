@@ -12,7 +12,14 @@ import java.util.function.Consumer;
 public class Som {
     final JFrame frame = new JFrame("Som · YouTube para áudio");
     final JTextField link = new JTextField();
-    final JComboBox<String> format = new JComboBox<>(new String[]{"MP3 · 320 kb/s", "Áudio original · sem reconversão"});
+    enum Format {
+        CLEAN("MP3 · reduzir chiado leve"), MP3("MP3 · sem filtro"), ORIGINAL("Áudio original");
+        final String label;
+        Format(String label) { this.label = label; }
+        public String toString() { return label; }
+    }
+    final JComboBox<Format> format = new JComboBox<>(Format.values());
+    final JCheckBox preferAac = new JCheckBox("Preferir a faixa AAC/M4A quando disponível");
     final JButton folder = new JButton(), download = new JButton("Baixar música");
     final JTextArea log = new JTextArea(7, 50);
     final JLabel status = new JLabel("Pronto para baixar");
@@ -46,7 +53,7 @@ public class Som {
         log.setLineWrap(true);
         log.setWrapStyleWord(true);
         for (JComponent item : List.of(title, new JLabel("Link do YouTube"), link,
-                new JLabel("Formato"), format, new JLabel("Salvar em"), folder, download, status, new JScrollPane(log))) {
+                new JLabel("Formato"), format, preferAac, new JLabel("Salvar em"), folder, download, status, new JScrollPane(log))) {
             item.setAlignmentX(Component.LEFT_ALIGNMENT);
             if (!(item instanceof JScrollPane)) item.setMaximumSize(new Dimension(Integer.MAX_VALUE, item.getPreferredSize().height + 4));
             panel.add(item);
@@ -71,15 +78,16 @@ public class Som {
     void start() {
         String url = link.getText().strip();
         if (!valid(url)) { status.setText("Cole um link HTTPS do YouTube."); return; }
-        boolean mp3 = format.getSelectedIndex() == 0;
+        Format mode = (Format) format.getSelectedItem();
+        boolean aac = preferAac.isSelected();
         Path target = dest;
-        for (JComponent c : List.of(download, link, format, folder)) c.setEnabled(false);
+        for (JComponent c : List.of(download, link, format, preferAac, folder)) c.setEnabled(false);
         frame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         log.setText("");
         status.setText("Baixando e verificando o áudio…");
         new SwingWorker<Path,String>() {
             protected Path doInBackground() throws Exception {
-                return fetch(url, target, mp3, line -> publish(line));
+                return fetch(url, target, mode, aac, line -> publish(line));
             }
             protected void process(List<String> lines) {
                 for (String line : lines) log.append(line + "\n");
@@ -94,18 +102,20 @@ public class Som {
                     log.append("\n" + cause.getMessage());
                 }
                 frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-                for (JComponent c : List.of(download, link, format, folder)) c.setEnabled(true);
+                for (JComponent c : List.of(download, link, format, preferAac, folder)) c.setEnabled(true);
             }
         }.execute();
     }
 
-    static Path fetch(String url, Path dest, boolean mp3, Consumer<String> log) throws Exception {
+    static Path fetch(String url, Path dest, Format mode, boolean aac, Consumer<String> log) throws Exception {
         Files.createDirectories(dest);
         Path temp = Files.createTempDirectory(dest, ".som-");
         try {
+            String stereo = "bestaudio[audio_channels=2]/bestaudio[audio_channels<=?2]/bestaudio";
+            String selector = aac ? "bestaudio[ext=m4a][audio_channels<=?2]/" + stereo : stereo;
             run(temp, log, "yt-dlp", "--ignore-config", "--no-playlist", "--match-filter", "!is_live",
                 "--abort-on-unavailable-fragments", "--fragment-retries", "10", "--retries", "10",
-                "--newline", "--windows-filenames", "-f", "bestaudio", "-o", "%(title).90B [%(id)s].%(ext)s", "--", url);
+                "--newline", "--windows-filenames", "-f", selector, "-o", "%(title).90B [%(id)s].%(ext)s", "--", url);
             Path source;
             try (var files = Files.list(temp)) {
                 List<Path> items = files.toList();
@@ -113,7 +123,7 @@ public class Som {
                     throw new IOException("Nenhuma faixa completa disponível. Escolha um vídeo gravado.");
                 source = items.get(0);
             }
-            return finish(source, dest, mp3, log);
+            return finish(source, dest, mode, log);
         } finally {
             try (var paths = Files.walk(temp)) {
                 for (Path p : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
@@ -121,16 +131,25 @@ public class Som {
         }
     }
 
-    static Path finish(Path source, Path dest, boolean mp3, Consumer<String> log) throws Exception {
+    static Path finish(Path source, Path dest, Format mode, Consumer<String> log) throws Exception {
         String name = source.getFileName().toString();
         String stem = name.substring(0, name.lastIndexOf('.'));
+        boolean mp3 = mode != Format.ORIGINAL;
+        if (mode == Format.CLEAN) stem += " (chiado reduzido)";
         String ext = mp3 ? ".mp3" : name.substring(name.lastIndexOf('.'));
         Path work = source.getParent(), result = source;
         if (mp3) {
             log.accept("Convertendo para MP3 a 320 kb/s…");
             result = Files.createTempFile(work, "audio-", ".mp3");
-            run(work, log, "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-err_detect", "explode",
-                "-i", source.toString(), "-map", "0:a:0", "-c:a", "libmp3lame", "-b:a", "320k", "-y", result.toString());
+            List<String> encode = new ArrayList<>(List.of("ffmpeg", "-nostdin", "-v", "error",
+                "-xerror", "-err_detect", "explode", "-i", source.toString(), "-map", "0:a:0"));
+            if (mode == Format.CLEAN) {
+                log.accept("Aplicando redução suave de ruído de fundo…");
+                encode.addAll(List.of("-af", "afftdn=nr=5:nf=-48:gs=8"));
+            }
+            encode.addAll(List.of("-c:a", "libmp3lame", "-b:a", "320k", "-compression_level",
+                "0", "-y", result.toString()));
+            run(work, log, encode.toArray(String[]::new));
         }
         log.accept("Verificando a faixa inteira…");
         run(work, log, "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-err_detect", "explode",
