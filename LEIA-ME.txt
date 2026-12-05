@@ -1,0 +1,21 @@
+SOM | Windows 10/11
+
+Extraia a pasta do ZIP. Execute Preparar-Windows.cmd na primeira vez.
+O instalador usa o winget para obter Java 21, yt-dlp, FFmpeg e Deno.
+Feche o instalador e abra Abrir.cmd no Explorador de Arquivos.
+Cole um link de vídeo, escolha a pasta e clique em Baixar música.
+A pasta inicial é Music/Som dentro da sua pasta de usuário.
+
+MP3 usa o melhor fluxo de áudio disponível para o yt-dlp e faz uma
+conversão a 320 kb/s. Áudio original mantém os bytes da faixa baixada,
+normalmente em WebM ou M4A. Ambos os modos verificam a decodificação
+antes de salvar. Ruídos presentes na gravação podem permanecer.
+
+Se o YouTube mudar e os downloads falharem, atualize o extrator:
+winget upgrade --id yt-dlp.yt-dlp --exact
+O painel mostra as mensagens do download. Vídeos que exigem login podem
+ser recusados. Use um link de vídeo individual, inclusive de YouTube Music.
+
+Código Java incluído em src/Som.java. Para recompilar com o JDK 21:
+javac -encoding UTF-8 -d build src/Som.java
+jar --create --file Som.jar --main-class Som -C build .
